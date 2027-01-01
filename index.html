@@ -1,0 +1,84 @@
+<!doctype html><html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>归巢 · 燕子心跳开屏</title><style>
+@font-face{font-family:CI;src:url(ci.ttf)}@font-face{font-family:N;src:url(vf.ttf)}@font-face{font-family:SC;src:url(sc.ttf)}
+html,body{margin:0;height:100%;background:#0e0e10;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+</style></head><body><canvas id="c"></canvas><script>
+const C=document.getElementById('c'),X=C.getContext('2d'),W=1080,H=1920,CX=540,CY=880,PI=Math.PI,DUR=9.4;
+const cl=(t,a,b)=>Math.max(0,Math.min(1,(t-a)/(b-a)));
+const eio=t=>t<=0?0:t>=1?1:t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+const eo=t=>1-Math.pow(1-Math.max(0,Math.min(1,t)),3);
+function R(n){let x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x)}
+let S=1,OX=0,OY=0,D=1;
+function fit(){D=Math.min(2,devicePixelRatio||1);C.width=innerWidth*D;C.height=innerHeight*D;S=Math.max(innerWidth/W,innerHeight/H);OX=(innerWidth-W*S)/2;OY=(innerHeight-H*S)/2}
+addEventListener('resize',fit);
+const N=34;const B=[...Array(N)].map((_,i)=>({a0:i/N*2*PI+R(i)*.15,rr:R(i+7)*40-20,sz:.9+R(i+3)*.45,ph:R(i+11)*6.28,fs:9+R(i+13)*5}));
+// shared spiral (leader path)
+function spiral(s,th0,rad){const th=th0+s*2.1*PI;const r=(rad+150*Math.sin(PI*Math.min(s,1)*.9))*Math.pow(1-s,1.25);return [CX+Math.cos(th)*r,CY+Math.sin(th)*r*.9]}
+function ringPos(b,t,rad,spd){const a=b.a0+t*spd;const r=rad+b.rr+Math.sin(t*1.7+b.ph)*10;return [CX+Math.cos(a)*r,CY+Math.sin(a)*r*.9,a+PI/2]}
+const LEAD0=-PI*.15+1.7*0.6; // leader angle when it peels off
+function birdState(b,i,t){ // returns [x,y,heading,scale,alpha,phase]
+ // A: ring + B: peel into heart
+ const tl=1.5+i/N*1.9, s=cl(t,tl,tl+1.5);
+ const tout=4.9+i/N*1.4, s2=cl(t,tout,tout+1.5);
+ if(t<tout){
+  const [rx,ry,rh]=ringPos(b,t,300,.6);
+  if(s<=0){return [rx,ry,rh,b.sz,eo(cl(t,0,.7)),0]}
+  const th0=Math.atan2((ry-CY)/.9,rx-CX);const [px,py]=spiral(s,th0,300);const [qx,qy]=spiral(Math.min(1,s+.01),th0,300);
+  return [px,py,Math.atan2(qy-py,qx-px),b.sz*(1-.75*s),1-cl(s,.8,1),0]}
+ // D: emerge from heart outward to new ring
+ const [rx,ry,rh]=ringPos(b,t,370,.42);const th1=Math.atan2((ry-CY)/.9,rx-CX);
+ if(s2>=1)return [rx,ry,rh,b.sz,1,1];
+ const e=eo(s2);const k=1-e;const [px,py]=spiral(k,th1-2.1*PI*0+0,370);
+ // spiral(k) at k=0 gives ring point at angle th1 radius 370; k->1 center
+ const [qx,qy]=spiral(Math.max(0,k-.01),th1,370);
+ const hx=s2>=1?rh:Math.atan2(qy-py,qx-px);
+ return [px,py,hx,b.sz*(1-.75*k),cl(s2,0,.15),1]}
+function bird(x,y,h,s,fl,a,col){if(a<=0)return;X.save();X.translate(x,y);X.rotate(h);X.scale(s,s);X.globalAlpha=a;X.fillStyle=col;
+ X.beginPath();X.moveTo(15,0);X.quadraticCurveTo(8,-4.5,-2,-3.2);X.lineTo(-11,-2);X.lineTo(-26,-11);X.lineTo(-14,0);X.lineTo(-26,11);X.lineTo(-11,2);X.lineTo(-2,3.2);X.quadraticCurveTo(8,4.5,15,0);X.fill();
+ for(const g of [-1,1]){X.beginPath();X.moveTo(5,0);X.quadraticCurveTo(-1,g*14*fl,-16,g*30*fl);X.quadraticCurveTo(-5,g*12*fl,-5,0);X.fill()}X.restore()}
+let HEART;
+function beat(t){let v=0;for(const b of [4.35,5.15,5.95,6.75,7.55,8.35]){const d=t-b;if(d>0&&d<.5)v+=Math.exp(-d*9)*Math.sin(d*25)*.5+Math.exp(-d*12)*.06}return v}
+function ecgY(x){ // template spikes at |dx| in [230,330]
+ const dx=Math.abs(x-CX);const u=(dx-230)/100;if(u<0||u>1)return 0;
+ if(u<.2)return -Math.sin(u/.2*PI)*8;if(u<.35)return (u-.2)/.15*22;if(u<.5)return 22-(u-.35)/.15*110;if(u<.62)return -88+(u-.5)/.12*118;if(u<.72)return 30-(u-.62)/.1*30;return 0}
+function sp(str,x,y,tr){let w=0;for(const c of str)w+=X.measureText(c).width+tr;w-=tr;let cx=x-w/2;X.textAlign='left';for(const c of str){X.fillText(c,cx,y);cx+=X.measureText(c).width+tr}}
+window.draw=function(t){
+ X.setTransform(1,0,0,1,0,0);X.fillStyle='#0e0e10';X.fillRect(0,0,C.width,C.height);X.setTransform(S*D,0,0,S*D,OX*D,OY*D);
+ // white paper, with ink circle (inversion) growing from center
+ X.fillStyle='#f6f4f0';X.fillRect(0,0,W,H);
+ const inv=eio(cl(t,3.1,4.1))*1300;
+ const clipIn=()=>{X.beginPath();X.arc(CX,CY,Math.max(.1,inv),0,2*PI)};
+ if(inv>0){X.fillStyle='#0e0e10';clipIn();X.fill()}
+ // top hairline + date
+ const ha=eo(cl(t,.2,1));X.globalAlpha=ha;const dark=inv>900;X.fillStyle=dark?'rgba(240,236,230,.5)':'rgba(20,18,20,.5)';X.font='500 17px N';sp('01 · 01 · 2027',150,118,4);X.textAlign='right';X.fillText('HOME',W-120,118);X.textAlign='left';
+ X.fillRect(120,140,W-240,1);X.globalAlpha=1;
+ // ECG line
+ const el=eo(cl(t,4.15,5.0))*430;
+ if(el>0){X.save();X.strokeStyle='rgba(236,230,224,.75)';X.lineWidth=2;X.lineJoin='round';const by=CY+40;const bt=beat(t);
+  for(const g of [-1,1]){X.beginPath();for(let d=70;d<=70+el;d+=3){const x=CX+g*d;const amp=.55+Math.min(1,bt*6);const y=by+ecgY(x)*amp;d===70?X.moveTo(x,y):X.lineTo(x,y)}X.stroke()}
+  X.restore()}
+ // heart
+ const ha2=eo(cl(t,3.6,4.3));
+ if(ha2>0&&HEART){const sc=(0.82+.18*ha2)*(1+beat(t));const w=560*sc;X.save();X.globalAlpha=ha2;X.globalCompositeOperation='lighten';X.drawImage(HEART,CX-w/2,CY-w/2-10,w,w);X.restore()}
+ // blood drop + ripple
+ const dp=cl(t,6.0,6.7);if(dp>0&&dp<1){const y=CY+225+eio(dp)*(1400-CY-225)*1;X.fillStyle='rgba(120,18,32,'+(1-cl(dp,.9,1))+')';X.beginPath();X.ellipse(CX,y,7,11+dp*6,0,0,2*PI);X.fill()}
+ const rp=cl(t,6.65,8.1);if(rp>0&&rp<1){for(let k=0;k<3;k++){const q=cl(rp,k*.15,1);if(q<=0)continue;X.strokeStyle='rgba(200,60,80,'+(1-q)*.6+')';X.lineWidth=1.5;X.beginPath();X.ellipse(CX,1400,30+q*190,(30+q*190)*.18,0,0,2*PI);X.stroke()}}
+ // birds: black outside ink circle, white inside
+ for(let i=0;i<N;i++){const b=B[i];const [x,y,h,s,a,ph]=birdState(b,i,t);const fl=.35+.65*Math.abs(Math.sin(t*b.fs+b.ph));
+  const d=Math.hypot(x-CX,y-CY);if(ph===1||d<inv-14){bird(x,y,h,s,fl,a,'#f1ede7')}else if(d>inv+14){bird(x,y,h,s,fl,a,'#141214')}
+  else{X.save();clipIn();X.clip();bird(x,y,h,s,fl,a,'#f1ede7');X.restore();X.save();X.beginPath();X.rect(0,0,W,H);X.arc(CX,CY,Math.max(.1,inv),0,2*PI,true);X.clip();bird(x,y,h,s,fl,a,'#141214');X.restore()}}
+ // titles
+ const ta=eo(cl(t,6.5,7.5));if(ta>0){X.globalAlpha=ta;X.textAlign='left';X.fillStyle='#efe9e2';X.font='500 64px SC';sp('归 巢',CX,1565,14);
+  X.fillStyle='rgba(225,216,208,.78)';X.font='italic 36px CI';X.textAlign='center';X.fillText('every swallow knows the way to your heart',CX,1630);
+  X.globalAlpha=ta*(.55+.45*Math.sin(t*2.6));X.fillStyle='#efe9e2';X.font='600 17px N';sp('TAP TO ENTER',CX,1760,9)}
+ X.globalAlpha=1;
+ // first lines on white
+ const wa=eo(cl(t,.5,1.3))*(1-cl(t,3.0,3.4));if(wa>0){X.globalAlpha=wa;X.fillStyle='rgba(20,18,20,.75)';X.font='italic 40px CI';X.textAlign='center';X.fillText('a flock of longing',CX,1430);X.globalAlpha=1}
+ // fade in from black
+ const fi=1-cl(t,0,.5);if(fi>0){X.fillStyle='rgba(14,14,16,'+fi+')';X.fillRect(0,0,W,H)}
+};
+Promise.all([new Promise(r=>{const i=new Image();i.onload=()=>{HEART=i;r()};i.src='heart.jpg'}),document.fonts.load('italic 36px CI'),document.fonts.load('500 64px SC'),document.fonts.load('600 17px N')].map(p=>p.catch(()=>{}))).then(()=>{fit();window.READY=true;const TO=new URLSearchParams(location.search).get('to');addEventListener('click',()=>{if(TO)location.href=TO});
+ if(!window.__REC){const st=performance.now();(function f(){{const e=(performance.now()-st)/1000;draw(e<DUR?e:DUR-0.6+((e-DUR)%2.4))};requestAnimationFrame(f)})()}});
+</script></body></html>
